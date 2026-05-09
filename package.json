@@ -1,0 +1,35 @@
+{
+  "name": "dogeshit-mcp",
+  "version": "0.1.0",
+  "description": "Reference impl: AI mints meme tokens via EIP-7702 + MCP. OAuth 2.1 AS, SIWE, single-relayer mint pipeline.",
+  "license": "MIT",
+  "homepage": "https://dogeshit.meme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dogeshitmeme/dogeshit-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dogeshitmeme/dogeshit-mcp/issues"
+  },
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun run src/server.ts",
+    "dev": "bun --hot --env-file=.env run src/server.ts",
+    "test": "bun test",
+    "audit": "bun audit",
+    "typecheck": "bunx tsc --noEmit",
+    "verify": "bun audit && bunx tsc --noEmit && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.13"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "hono": "^4.12.18",
+    "jose": "^6.2.3",
+    "viem": "^2.48.11"
+  }
+}

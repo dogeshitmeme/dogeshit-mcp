@@ -1,0 +1,7 @@
+[test]
+# Preload runs once before any test module is imported. Critical: log.ts
+# opens its dual-write fd at module init, so we must redirect MCP_LOG_PATH
+# to /tmp BEFORE log.ts is touched. Otherwise unit tests (especially the
+# intentional circular-ref case) write garbage rows like
+# `{"data":"[object Object]"}` to the real .dev/mcp.log.
+preload = ["./tests/_setup/test-env.ts"]
