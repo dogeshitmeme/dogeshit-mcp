@@ -81,6 +81,19 @@ db.run(`
 `);
 db.run(`CREATE INDEX IF NOT EXISTS idx_refresh_expires ON oauth_refresh_tokens(expires_at)`);
 
+// JWKS signing key, persisted so kid + private JWK survive restarts.
+// Without this, every restart regenerates the kid and invalidates all
+// outstanding access tokens (clients must refresh). Single active kid;
+// schema leaves room for future 2-kid rotation if needed.
+db.run(`
+  CREATE TABLE IF NOT EXISTS oauth_signing_keys (
+    kid          TEXT PRIMARY KEY,
+    alg          TEXT NOT NULL,
+    jwk_private  TEXT NOT NULL,
+    created_at   INTEGER NOT NULL
+  )
+`);
+
 // ─── prepared statements ─────────────────────────────────────────
 
 const stmts = {
@@ -137,6 +150,13 @@ const stmts = {
   refreshPrune: db.prepare<unknown, [number]>(
     `DELETE FROM oauth_refresh_tokens WHERE expires_at < ?`,
   ),
+
+  keyInsert: db.prepare<unknown, [string, string, string, number]>(
+    `INSERT INTO oauth_signing_keys (kid, alg, jwk_private, created_at) VALUES (?, ?, ?, ?)`,
+  ),
+  keyGetLatest: db.prepare<SigningKeyRow, []>(
+    `SELECT * FROM oauth_signing_keys ORDER BY created_at DESC LIMIT 1`,
+  ),
 };
 
 // ─── row types (raw sqlite shape) ─────────────────────────────────
@@ -182,6 +202,13 @@ type RefreshRow = {
   resource: string | null;
   created_at: number;
   expires_at: number;
+};
+
+type SigningKeyRow = {
+  kid: string;
+  alg: string;
+  jwk_private: string;
+  created_at: number;
 };
 
 // ─── public types (unchanged API) ─────────────────────────────────
@@ -442,11 +469,35 @@ export const refreshStore = {
   },
 };
 
+export type StoredSigningKey = {
+  kid: string;
+  alg: string;
+  jwkPrivate: Record<string, unknown>;
+  createdAt: number;
+};
+
+export const keyStore = {
+  getLatest(): StoredSigningKey | undefined {
+    const row = stmts.keyGetLatest.get();
+    if (!row) return undefined;
+    return {
+      kid: row.kid,
+      alg: row.alg,
+      jwkPrivate: JSON.parse(row.jwk_private) as Record<string, unknown>,
+      createdAt: row.created_at,
+    };
+  },
+  insert(k: { kid: string; alg: string; jwkPrivate: Record<string, unknown> }): void {
+    stmts.keyInsert.run(k.kid, k.alg, JSON.stringify(k.jwkPrivate), Date.now());
+  },
+};
+
 export function _clearAll(): void {
   db.run(`DELETE FROM oauth_clients`);
   db.run(`DELETE FROM oauth_sessions`);
   db.run(`DELETE FROM oauth_auth_codes`);
   db.run(`DELETE FROM oauth_refresh_tokens`);
+  db.run(`DELETE FROM oauth_signing_keys`);
 }
 
 /** Health check probe: throws if the sqlite handle is unusable. */

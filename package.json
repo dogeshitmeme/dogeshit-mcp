@@ -1,6 +1,6 @@
 {
   "name": "dogeshit-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reference impl: AI mints meme tokens via EIP-7702 + MCP. OAuth 2.1 AS, SIWE, single-relayer mint pipeline.",
   "license": "MIT",
   "homepage": "https://dogeshit.meme",
@@ -30,6 +30,6 @@
   "dependencies": {
     "hono": "^4.12.18",
     "jose": "^6.2.3",
-    "viem": "^2.48.11"
+    "viem": "^2.50.4"
   }
 }

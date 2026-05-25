@@ -1,28 +1,52 @@
 import { generateKeyPair, exportJWK, importJWK, SignJWT, jwtVerify, type JWK } from 'jose';
 import { randomBytes } from 'node:crypto';
+import { keyStore } from './store.ts';
 
 const ALG = 'ES256';
 
-/** MVP: one active kid. Prod would do 2-kid rotation with grace window. */
+/**
+ * Single active kid, persisted to sqlite (oauth_signing_keys). Restarts
+ * preserve kid + private JWK so outstanding access tokens stay valid.
+ * Schema leaves room for future 2-kid rotation with grace window.
+ */
 type KeyPair = {
   kid: string;
-  publicKey: CryptoKey;
   privateKey: CryptoKey;
-  jwk: JWK;
+  jwk: JWK; // public JWK exposed at /jwks.json
 };
 
 let current: KeyPair | null = null;
 
+function publicFromPrivate(privateJwk: JWK, kid: string): JWK {
+  // ES256 private JWK has `d`; stripping it leaves the public key.
+  const { d: _d, ...pub } = privateJwk;
+  return { ...pub, kid, alg: ALG, use: 'sig' };
+}
+
 export async function ensureKey(): Promise<KeyPair> {
   if (current) return current;
-  const { publicKey, privateKey } = await generateKeyPair(ALG, { extractable: true });
-  const jwk = await exportJWK(publicKey);
+
+  const existing = keyStore.getLatest();
+  if (existing) {
+    const privateJwk = existing.jwkPrivate as JWK;
+    const privateKey = (await importJWK(privateJwk, ALG)) as CryptoKey;
+    const jwk = publicFromPrivate(privateJwk, existing.kid);
+    current = { kid: existing.kid, privateKey, jwk };
+    return current;
+  }
+
+  const { privateKey } = await generateKeyPair(ALG, { extractable: true });
+  const privateJwk = await exportJWK(privateKey);
   const kid = randomBytes(8).toString('hex');
-  jwk.kid = kid;
-  jwk.alg = ALG;
-  jwk.use = 'sig';
-  current = { kid, publicKey, privateKey, jwk };
+  keyStore.insert({ kid, alg: ALG, jwkPrivate: privateJwk as Record<string, unknown> });
+  const jwk = publicFromPrivate(privateJwk, kid);
+  current = { kid, privateKey, jwk };
   return current;
+}
+
+/** Test-only: clear the in-memory cache so the next ensureKey() reloads from sqlite. */
+export function _resetCache(): void {
+  current = null;
 }
 
 export async function jwks(): Promise<{ keys: JWK[] }> {

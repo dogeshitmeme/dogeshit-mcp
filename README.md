@@ -24,12 +24,12 @@ The user never sees a private key for the relayer. The relayer never sees a way 
 | Component | LoC | What it does |
 |---|---|---|
 | **MCP server** (`src/mcp/`) | ~1010 | MCP 2025-11-25 dispatcher + 5 tools (mint / balance / info / quota / auth status) + idempotency cache for client retries |
-| **OAuth AS** (`src/oauth/`) | ~970 | SIWE-based wallet auth, ES256 JWT issue + verify, dynamic client registration, sqlite store |
+| **OAuth AS** (`src/oauth/`) | ~1050 | SIWE-based wallet auth, ES256 JWT issue + verify (signing key persisted to sqlite — kid survives restarts), dynamic client registration, sqlite store |
 | **Relayer** (`src/relayer.ts`) | ~560 | Pipelined nonce queue, per-caller in-flight cap (1/wallet), single-shot send + wait (no replacement — anti-rat-race), gas cap |
 | **Rate limit + CIDR** (`src/rate-limit.ts`, `src/cidr.ts`) | ~230 | Token bucket, peer-aware IP derivation, IPv4 CIDR matching |
 | **Server entry** (`src/server.ts`) | ~395 | Hono app, CORS, IP allowlist gate, `/health` (with queue metrics), `/api/config`, `/api/revoke`, graceful shutdown drain |
 
-Total ≈ 3,500 lines TypeScript. 56 unit tests + 5 integration suites. CI runs audit + type check + tests + English-only guard on every push and PR.
+Total ≈ 3,500 lines TypeScript. 89 unit tests + 5 integration suites. CI runs audit + type check + tests + English-only guard on every push and PR.
 
 ---
 
@@ -183,7 +183,7 @@ Source-IP derivation (`clientIp()`) is peer-aware: the backend trusts `cf-connec
 
 ### Security audits
 
-6+ rounds of full-stack audit (multi-agent, "find real bugs, no over-engineering"). Notable findings already addressed: X-Forwarded-For spoofing on the IP allowlist, missing address validation in `token_balance`, trusted-IP bypass of the per-wallet rate limit (now always enforced), mint duplication on MCP-client transport retry. Cumulative: 22+ real bugs fixed, 12+ real optimizations, 56 unit tests, 52+ over-defensive proposals rejected.
+6+ rounds of full-stack audit (multi-agent, "find real bugs, no over-engineering"). Notable findings already addressed: X-Forwarded-For spoofing on the IP allowlist, missing address validation in `token_balance`, trusted-IP bypass of the per-wallet rate limit (now always enforced), mint duplication on MCP-client transport retry, JWKS signing key persisted to sqlite (kid survives restarts so deploys don't invalidate outstanding access tokens). Cumulative: 25+ real bugs fixed, 12+ real optimizations, 89 unit tests, 52+ over-defensive proposals rejected.
 
 ---
 
